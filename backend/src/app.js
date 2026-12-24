@@ -2,12 +2,13 @@ import path from "path";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import authRoutes from "./routes/authRoutes.js";
 import chatRoutes from "./routes/chatRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 
 const app = express();
+app.set("trust proxy", 1);
 
 app.use(helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" }
