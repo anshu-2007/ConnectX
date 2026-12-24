@@ -1,25 +1,25 @@
 ﻿package com.vagus.connectx.ui
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.vagus.connectx.data.model.ChatUser
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+private val ContactBlue = Color(0xFF168DE2)
+private val ContactInk = Color(0xFF172B42)
+private val ContactMuted = Color(0xFF7C8FA4)
+private val ContactBackground = Color(0xFFF5F9FD)
+private val ContactLine = Color(0xFFE1EAF3)
 @Composable
 fun ContactsScreen(
     viewModel: ChatViewModel,
@@ -30,29 +30,31 @@ fun ContactsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(ContactBackground)
             .padding(horizontal = 20.dp)
     ) {
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(Modifier.height(25.dp))
         Text(
-            text = "ConnectX",
-            fontSize = 15.sp,
+            "DISCOVER",
+            color = ContactBlue,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
+            fontSize = 11.sp,
+            letterSpacing = 2.sp
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(Modifier.height(7.dp))
         Text(
-            text = "Find your people.",
+            "Find people",
+            color = ContactInk,
             fontSize = 29.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
+            fontWeight = FontWeight.Bold
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
-            text = "Discover people and start a conversation.",
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            "Search for people and start a conversation.",
+            color = ContactMuted,
+            fontSize = 13.sp
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(Modifier.height(23.dp))
         OutlinedTextField(
             value = search,
             onValueChange = {
@@ -60,259 +62,182 @@ fun ContactsScreen(
                 viewModel.searchUsers(it)
             },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = {
-                Text("Search name or email")
-            },
+            placeholder = { Text("Search by name or email") },
             leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Search"
-                )
+                Text("⌕", color = ContactBlue, fontSize = 25.sp)
             },
             trailingIcon = {
                 if (search.isNotEmpty()) {
-                    IconButton(onClick = {
+                    TextButton(onClick = {
                         search = ""
                         viewModel.searchUsers("")
                     }) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Clear search"
-                        )
+                        Text("Clear", color = ContactBlue)
                     }
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(15.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                focusedBorderColor = ContactBlue,
+                unfocusedBorderColor = ContactLine,
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White,
+                focusedTextColor = ContactInk,
+                unfocusedTextColor = ContactInk
             )
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(Modifier.height(23.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (search.trim().length >= 2) {
-                    "SEARCH RESULTS"
-                } else {
-                    "DISCOVER PEOPLE"
-                },
-                fontSize = 12.sp,
+                if (search.isBlank()) "Suggested people" else "Search results",
+                color = ContactInk,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                fontSize = 17.sp,
+                modifier = Modifier.weight(1f)
             )
-            if (search.trim().length >= 2) {
+            Surface(
+                color = Color(0xFFE5F3FF),
+                shape = RoundedCornerShape(30.dp)
+            ) {
                 Text(
-                    text = "${state.users.size} found",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.primary
+                    "${state.users.size} found",
+                    color = ContactBlue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                 )
             }
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(Modifier.height(13.dp))
         when {
-            search.trim().length < 2 -> {
-                EmptyContactsState(
-                    title = "Start discovering",
-                    message = "Type at least 2 characters to find people on ConnectX."
-                )
-            }
-            state.error != null -> {
-                EmptyContactsState(
-                    title = "Something went wrong",
-                    message = state.error ?: "Please try again."
-                )
+            state.isLoading -> {
+                Box(
+                    Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = ContactBlue)
+                }
             }
             state.users.isEmpty() -> {
-                EmptyContactsState(
-                    title = "No people found",
-                    message = "Try searching with another name or email."
-                )
+                Box(
+                    Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("⌕", color = ContactBlue, fontSize = 45.sp)
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            if (search.isBlank())
+                                "No people to display"
+                            else
+                                "No people found",
+                            color = ContactInk,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Try searching with another name or email.",
+                            color = ContactMuted,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
             }
             else -> {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 20.dp)
                 ) {
-                    items(
-                        items = state.users,
-                        key = { it.id }
-                    ) { user ->
-                        ContactRow(
-                            user = user,
-                            isOnline = state.onlineUserIds.contains(user.id),
-                            lastSeen = state.lastSeenByUserId[user.id],
-                            onClick = { onUserSelected(user.id) }
-                        )
+                    items(state.users, key = { it.id }) { user ->
+                        val online = state.onlineUserIds.contains(user.id)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(17.dp),
+                            color = Color.White,
+                            shadowElevation = 1.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(51.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFE5F3FF)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            user.name.firstOrNull()?.uppercase() ?: "U",
+                                            color = ContactBlue,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 20.sp
+                                        )
+                                    }
+                                    if (online) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .size(12.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF22B77A))
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        user.name,
+                                        color = ContactInk,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        user.email,
+                                        color = ContactMuted,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        if (online) "Online" else "Offline",
+                                        color = if (online)
+                                            Color(0xFF16865A)
+                                        else
+                                            ContactMuted,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                Button(
+                                    onClick = { onUserSelected(user.id) },
+                                    shape = RoundedCornerShape(11.dp),
+                                    contentPadding = PaddingValues(
+                                        horizontal = 15.dp,
+                                        vertical = 8.dp
+                                    ),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = ContactBlue
+                                    )
+                                ) {
+                                    Text(
+                                        "Message",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-    }
-}
-@Composable
-private fun ContactRow(
-    user: ChatUser,
-    isOnline: Boolean,
-    lastSeen: String?,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        )
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box {
-                Surface(
-                    modifier = Modifier.size(54.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = user.name
-                                .trim()
-                                .take(1)
-                                .uppercase(),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 21.sp,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-                Surface(
-                    modifier = Modifier
-                        .size(15.dp)
-                        .align(Alignment.BottomEnd),
-                    shape = CircleShape,
-                    color = if (isOnline) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.outline
-                    },
-                    border = BorderStroke(
-                        2.dp,
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    )
-                ) {}
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = user.name,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = user.email,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-                Spacer(modifier = Modifier.height(5.dp))
-                Text(
-                    text = if (isOnline) "Online" else formatLastSeen(lastSeen),
-                    fontSize = 12.sp,
-                    fontWeight = if (isOnline) {
-                        FontWeight.SemiBold
-                    } else {
-                        FontWeight.Normal
-                    },
-                    color = if (isOnline) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer
-            ) {
-                Text(
-                    text = "Chat",
-                    modifier = Modifier.padding(
-                        horizontal = 14.dp,
-                        vertical = 9.dp
-                    ),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
-    }
-}
-@Composable
-private fun EmptyContactsState(
-    title: String,
-    message: String
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 55.dp, start = 16.dp, end = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            modifier = Modifier.size(64.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(18.dp))
-        Text(
-            text = title,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(7.dp))
-        Text(
-            text = message,
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-private fun formatLastSeen(lastSeen: String?): String {
-    if (lastSeen.isNullOrBlank()) return "Offline"
-    return try {
-        val instant = Instant.parse(lastSeen)
-        val formatter = DateTimeFormatter
-            .ofPattern("dd MMM, h:mm a")
-            .withZone(ZoneId.systemDefault())
-        "Last seen: ${formatter.format(instant)}"
-    } catch (error: Exception) {
-        "Offline"
     }
 }
