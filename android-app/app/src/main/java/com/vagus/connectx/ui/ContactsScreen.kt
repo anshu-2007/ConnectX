@@ -1,25 +1,35 @@
-﻿package com.vagus.connectx.ui
+package com.vagus.connectx.ui
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-private val ContactBlue = Color(0xFF168DE2)
-private val ContactInk = Color(0xFF172B42)
-private val ContactMuted = Color(0xFF7C8FA4)
-private val ContactBackground = Color(0xFFF5F9FD)
-private val ContactLine = Color(0xFFE1EAF3)
+import com.vagus.connectx.ui.components.UserAvatar
+private val CBackground = Color(0xFF080B18)
+private val CCard = Color(0xFF141B30)
+private val CBlue = Color(0xFF38BDF8)
+private val CPurple = Color(0xFF9B6DFF)
+private val CWhite = Color(0xFFF5F6FF)
+private val CMuted = Color(0xFF9AA7C2)
+private val CGreen = Color(0xFF36D9A0)
 @Composable
 fun ContactsScreen(
     viewModel: ChatViewModel,
@@ -30,31 +40,29 @@ fun ContactsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ContactBackground)
-            .padding(horizontal = 20.dp)
+            .background(CBackground)
+            .padding(horizontal = 19.dp)
     ) {
-        Spacer(Modifier.height(25.dp))
+        Spacer(Modifier.height(23.dp))
         Text(
             "DISCOVER",
-            color = ContactBlue,
-            fontWeight = FontWeight.Bold,
+            color = CBlue,
             fontSize = 11.sp,
-            letterSpacing = 2.sp
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 3.sp
         )
-        Spacer(Modifier.height(7.dp))
         Text(
-            "Find people",
-            color = ContactInk,
+            "Find your people.",
+            color = CWhite,
             fontSize = 29.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.ExtraBold
         )
-        Spacer(Modifier.height(5.dp))
         Text(
             "Search for people and start a conversation.",
-            color = ContactMuted,
+            color = CMuted,
             fontSize = 13.sp
         )
-        Spacer(Modifier.height(23.dp))
+        Spacer(Modifier.height(22.dp))
         OutlinedTextField(
             value = search,
             onValueChange = {
@@ -62,176 +70,186 @@ fun ContactsScreen(
                 viewModel.searchUsers(it)
             },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search by name or email") },
+            placeholder = {
+                Text("Search name or email...", color = CMuted)
+            },
             leadingIcon = {
-                Text("⌕", color = ContactBlue, fontSize = 25.sp)
+                Icon(Icons.Default.Search, null, tint = CBlue)
             },
             trailingIcon = {
                 if (search.isNotEmpty()) {
-                    TextButton(onClick = {
+                    IconButton(onClick = {
                         search = ""
                         viewModel.searchUsers("")
                     }) {
-                        Text("Clear", color = ContactBlue)
+                        Icon(Icons.Default.Close, null, tint = CMuted)
                     }
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(15.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = ContactBlue,
-                unfocusedBorderColor = ContactLine,
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White,
-                focusedTextColor = ContactInk,
-                unfocusedTextColor = ContactInk
+                focusedTextColor = CWhite,
+                unfocusedTextColor = CWhite,
+                focusedBorderColor = CBlue,
+                unfocusedBorderColor = Color(0xFF303B57),
+                focusedContainerColor = CCard,
+                unfocusedContainerColor = CCard,
+                cursorColor = CBlue
             )
         )
-        Spacer(Modifier.height(23.dp))
+        Spacer(Modifier.height(22.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                if (search.isBlank()) "Suggested people" else "Search results",
-                color = ContactInk,
+                if (search.length >= 2) "SEARCH RESULTS" else "PEOPLE",
+                color = CWhite,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                fontSize = 17.sp,
-                modifier = Modifier.weight(1f)
+                letterSpacing = 1.3.sp
             )
-            Surface(
-                color = Color(0xFFE5F3FF),
-                shape = RoundedCornerShape(30.dp)
-            ) {
-                Text(
-                    "${state.users.size} found",
-                    color = ContactBlue,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                )
-            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "${state.users.size} found",
+                color = CMuted,
+                fontSize = 11.sp
+            )
         }
-        Spacer(Modifier.height(13.dp))
+        Spacer(Modifier.height(12.dp))
         when {
-            state.isLoading -> {
+            search.trim().length < 2 -> {
                 Box(
-                    Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = ContactBlue)
-                }
-            }
-            state.users.isEmpty() -> {
-                Box(
-                    Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("⌕", color = ContactBlue, fontSize = 45.sp)
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            if (search.isBlank())
-                                "No people to display"
-                            else
-                                "No people found",
-                            color = ContactInk,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold
+                        Icon(
+                            Icons.Default.PersonSearch,
+                            null,
+                            tint = CPurple,
+                            modifier = Modifier.size(62.dp)
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(13.dp))
                         Text(
-                            "Try searching with another name or email.",
-                            color = ContactMuted,
+                            "Find someone on ConnectX",
+                            color = CWhite,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Enter at least 2 characters to search.",
+                            color = CMuted,
                             fontSize = 12.sp
                         )
                     }
                 }
             }
+            state.isLoading -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = CBlue)
+                }
+            }
+            state.users.isEmpty() -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            Icons.Default.PersonOff,
+                            null,
+                            tint = CMuted,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text("No people found", color = CWhite, fontWeight = FontWeight.Bold)
+                        Text("Try another name or email.", color = CMuted, fontSize = 12.sp)
+                    }
+                }
+            }
             else -> {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 20.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 25.dp)
                 ) {
-                    items(state.users, key = { it.id }) { user ->
-                        val online = state.onlineUserIds.contains(user.id)
+                    items(state.users, key = { it.id }) { person ->
+                        val online = state.onlineUserIds.contains(person.id)
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(17.dp),
-                            color = Color.White,
-                            shadowElevation = 1.dp
+                            color = CCard,
+                            shape = RoundedCornerShape(22.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem()
+                                .animateContentSize()
+                                .border(
+                                    1.dp,
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            CPurple.copy(alpha = 0.55f),
+                                            CBlue.copy(alpha = 0.25f)
+                                        )
+                                    ),
+                                    RoundedCornerShape(22.dp)
+                                )
                         ) {
                             Row(
                                 modifier = Modifier.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(51.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFFE5F3FF)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            user.name.firstOrNull()?.uppercase() ?: "U",
-                                            color = ContactBlue,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 20.sp
-                                        )
-                                    }
+                                    UserAvatar(
+                                        avatarUrl = person.avatarUrl,
+                                        name = person.name,
+                                        size = 54.dp
+                                    )
                                     if (online) {
                                         Box(
-                                            modifier = Modifier
+                                            Modifier
                                                 .align(Alignment.BottomEnd)
-                                                .size(12.dp)
+                                                .size(14.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF22B77A))
+                                                .background(CGreen)
+                                                .padding(2.dp)
+                                                .clip(CircleShape)
+                                                .background(CCard)
                                         )
                                     }
                                 }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
+                                Spacer(Modifier.width(13.dp))
+                                Column(Modifier.weight(1f)) {
                                     Text(
-                                        user.name,
-                                        color = ContactInk,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp
+                                        person.name,
+                                        color = CWhite,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
-                                    Spacer(Modifier.height(4.dp))
                                     Text(
-                                        user.email,
-                                        color = ContactMuted,
+                                        person.email,
+                                        color = CMuted,
                                         fontSize = 11.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        maxLines = 1
                                     )
-                                    Spacer(Modifier.height(4.dp))
+                                    Spacer(Modifier.height(5.dp))
                                     Text(
-                                        if (online) "Online" else "Offline",
-                                        color = if (online)
-                                            Color(0xFF16865A)
-                                        else
-                                            ContactMuted,
-                                        fontSize = 11.sp
+                                        if (online) "Online now" else "Connect on ConnectX",
+                                        color = if (online) CGreen else CMuted,
+                                        fontSize = 10.sp
                                     )
                                 }
                                 Button(
-                                    onClick = { onUserSelected(user.id) },
-                                    shape = RoundedCornerShape(11.dp),
-                                    contentPadding = PaddingValues(
-                                        horizontal = 15.dp,
-                                        vertical = 8.dp
-                                    ),
+                                    onClick = { onUserSelected(person.id) },
+                                    shape = RoundedCornerShape(13.dp),
+                                    contentPadding = PaddingValues(horizontal = 13.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = ContactBlue
+                                        containerColor = CPurple
                                     )
                                 ) {
-                                    Text(
-                                        "Message",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold
+                                    Icon(
+                                        Icons.Default.ChatBubble,
+                                        null,
+                                        modifier = Modifier.size(15.dp)
                                     )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Chat", fontSize = 12.sp)
                                 }
                             }
                         }

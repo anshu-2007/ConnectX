@@ -1,6 +1,7 @@
 ﻿import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+
 const createToken = (userId) => {
     if (!process.env.JWT_SECRET) {
         throw new Error("JWT_SECRET is missing from .env");
@@ -11,6 +12,7 @@ const createToken = (userId) => {
         { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
     );
 };
+
 export const registerUser = async (req, res) => {
     try {
         const { name, email, password } = req.body;
@@ -63,7 +65,9 @@ export const registerUser = async (req, res) => {
             user: {
                 id: user._id,
                 name: user.name,
-                email: user.email
+                email: user.email,
+                avatarUrl: user.avatarUrl,
+                bio: user.bio
             }
         });
     } catch (error) {
@@ -80,6 +84,7 @@ export const registerUser = async (req, res) => {
         });
     }
 };
+
 export const loginUser = async (req, res) => {
     try {
         const { email, password } = req.body;
@@ -117,7 +122,9 @@ export const loginUser = async (req, res) => {
             user: {
                 id: user._id,
                 name: user.name,
-                email: user.email
+                email: user.email,
+                avatarUrl: user.avatarUrl,
+                bio: user.bio
             }
         });
     } catch (error) {
@@ -128,6 +135,7 @@ export const loginUser = async (req, res) => {
         });
     }
 };
+
 export const getMyProfile = async (req, res) => {
     return res.status(200).json({
         success: true,
@@ -135,6 +143,8 @@ export const getMyProfile = async (req, res) => {
             id: req.user._id,
             name: req.user.name,
             email: req.user.email,
+            avatarUrl: req.user.avatarUrl,
+            bio: req.user.bio,
             createdAt: req.user.createdAt
         }
     });

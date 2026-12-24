@@ -154,7 +154,7 @@ export const configureChatSocket = (io) => {
                 });
                 conversation.lastMessage = message._id;
                 await conversation.save();
-                await message.populate("sender", "name email");
+                await message.populate("sender", "name email avatarUrl bio");
                 const room = `conversation:${conversationId}`;
                 await socket.join(room);
                 const messageData = message.toObject();

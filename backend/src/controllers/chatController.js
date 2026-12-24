@@ -1,18 +1,20 @@
 ﻿import mongoose from "mongoose";
 import Conversation from "../models/Conversation.js";
 import Message from "../models/Message.js";
+
 const populateConversation = (query) => {
     return query
-        .populate("participants", "name email")
+        .populate("participants", "name email avatarUrl bio")
         .populate({
             path: "lastMessage",
             select: "text sender createdAt",
             populate: {
                 path: "sender",
-                select: "name email"
+                select: "name email avatarUrl bio"
             }
         });
 };
+
 export const createConversation = async (req, res) => {
     try {
         const { userId } = req.body;
@@ -55,6 +57,7 @@ export const createConversation = async (req, res) => {
         });
     }
 };
+
 export const getConversations = async (req, res) => {
     try {
         const conversations = await populateConversation(
@@ -74,6 +77,7 @@ export const getConversations = async (req, res) => {
         });
     }
 };
+
 export const getMessages = async (req, res) => {
     try {
         const { conversationId } = req.params;
@@ -100,7 +104,7 @@ export const getMessages = async (req, res) => {
         const messages = await Message.find({
             conversation: conversationId
         })
-            .populate("sender", "name email")
+            .populate("sender", "name email avatarUrl bio")
             .sort({ createdAt: -1 })
             .limit(limit);
         return res.status(200).json({
@@ -115,6 +119,7 @@ export const getMessages = async (req, res) => {
         });
     }
 };
+
 export const sendMessage = async (req, res) => {
     try {
         const { conversationId } = req.params;
@@ -155,7 +160,7 @@ export const sendMessage = async (req, res) => {
         });
         conversation.lastMessage = message._id;
         await conversation.save();
-        await message.populate("sender", "name email");
+        await message.populate("sender", "name email avatarUrl bio");
         return res.status(201).json({
             success: true,
             message: "Message sent successfully",

@@ -1,4 +1,5 @@
 ﻿import mongoose from "mongoose";
+
 const userSchema = new mongoose.Schema(
     {
         name: {
@@ -21,6 +22,15 @@ const userSchema = new mongoose.Schema(
             minlength: 8,
             select: false
         },
+        avatarUrl: {
+            type: String,
+            default: null
+        },
+        bio: {
+            type: String,
+            default: "",
+            maxlength: 200
+        },
         lastSeen: {
             type: Date,
             default: null
@@ -30,5 +40,6 @@ const userSchema = new mongoose.Schema(
         timestamps: true
     }
 );
+
 const User = mongoose.model("User", userSchema);
 export default User;

@@ -2,11 +2,16 @@
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+val connectXBaseUrl = providers.gradleProperty("CONNECTX_BASE_URL")
+    .orElse("http://10.0.2.2:5000/")
+    .get()
+    .trimEnd('/') + "/"
 android {
     namespace = "com.vagus.connectx"
     compileSdk = 37
     defaultConfig {
         applicationId = "com.vagus.connectx"
+        buildConfigField("String", "CONNECTX_BASE_URL", "\"$connectXBaseUrl\"")
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -26,6 +31,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 dependencies {
@@ -43,6 +49,7 @@ dependencies {
     implementation(libs.retrofit.gson)
     implementation(libs.okhttp.logging)
     implementation(libs.datastore.preferences)
+    implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4")
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
@@ -52,6 +59,9 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+
+
 
 
 
