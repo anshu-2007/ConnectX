@@ -1,5 +1,6 @@
 ﻿package com.vagus.connectx.data.remote
 import com.google.gson.Gson
+import com.vagus.connectx.BuildConfig
 import com.vagus.connectx.data.model.ChatMessage
 import io.socket.client.IO
 import io.socket.client.Socket
@@ -20,9 +21,8 @@ class SocketManager {
     private var socket: Socket? = null
     private val gson = Gson()
     private val joinedConversations = mutableSetOf<String>()
-    companion object {
-        private const val SOCKET_URL = "http://10.0.2.2:5000"
-    }
+    private val confirmedConversations = mutableSetOf<String>()
+    private val joiningConversations = mutableSetOf<String>()
     @Synchronized
     fun connect(token: String) {
         if (socket != null) return
@@ -33,17 +33,27 @@ class SocketManager {
                 reconnectionAttempts = Int.MAX_VALUE
                 reconnectionDelay = 1000
             }
-            val newSocket = IO.socket(SOCKET_URL, options)
+            val newSocket = IO.socket(
+                BuildConfig.CONNECTX_BASE_URL.trimEnd('/'),
+                options
+            )
             socket = newSocket
             newSocket.on(Socket.EVENT_CONNECT) {
                 android.util.Log.d("ConnectX", "Socket connected")
+                synchronized(confirmedConversations) {
+                    confirmedConversations.clear()
+                }
                 synchronized(joinedConversations) {
-                    joinedConversations.forEach { conversationId ->
-                        val data = JSONObject()
-                            .put("conversationId", conversationId)
-                        newSocket.emit("join_conversation", data)
+                    joinedConversations.toList().forEach {
+                        requestJoin(newSocket, it)
                     }
                 }
+            }
+            newSocket.on(Socket.EVENT_DISCONNECT) {
+                synchronized(confirmedConversations) {
+                    confirmedConversations.clear()
+                }
+                android.util.Log.w("ConnectX", "Socket disconnected")
             }
             newSocket.on(Socket.EVENT_CONNECT_ERROR) { args ->
                 android.util.Log.e(
@@ -53,45 +63,140 @@ class SocketManager {
             }
             newSocket.connect()
         } catch (error: Exception) {
-            error.printStackTrace()
+            android.util.Log.e("ConnectX", "Socket initialization failed", error)
         }
+    }
+    private fun requestJoin(
+        currentSocket: Socket,
+        conversationId: String,
+        afterJoined: (() -> Unit)? = null
+    ) {
+        synchronized(joiningConversations) {
+            if (synchronized(confirmedConversations) {
+                    confirmedConversations.contains(conversationId)
+                }) {
+                afterJoined?.invoke()
+                return
+            }
+            if (!joiningConversations.add(conversationId)) return
+        }
+        currentSocket.emit(
+            "join_conversation",
+            JSONObject().put("conversationId", conversationId),
+            io.socket.client.Ack { args ->
+                val response = args.firstOrNull() as? JSONObject
+                val success = response?.optBoolean("success", false) == true
+                synchronized(joiningConversations) {
+                    joiningConversations.remove(conversationId)
+                }
+                if (success) {
+                    synchronized(confirmedConversations) {
+                        confirmedConversations.add(conversationId)
+                    }
+                    android.util.Log.d(
+                        "ConnectX",
+                        "Joined conversation: $conversationId"
+                    )
+                    afterJoined?.invoke()
+                } else {
+                    android.util.Log.e(
+                        "ConnectX",
+                        "Conversation join failed: ${response?.optString("message")}"
+                    )
+                }
+            }
+        )
     }
     fun joinConversation(conversationId: String) {
         synchronized(joinedConversations) {
             joinedConversations.add(conversationId)
         }
-        if (socket?.connected() == true) {
-            val data = JSONObject()
-                .put("conversationId", conversationId)
-            socket?.emit("join_conversation", data)
+        val currentSocket = socket
+        if (currentSocket?.connected() == true) {
+            requestJoin(currentSocket, conversationId)
         }
     }
-    fun sendMessage(conversationId: String, text: String) {
+    fun sendMessage(
+        conversationId: String,
+        text: String,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        val currentSocket = socket
+        if (currentSocket?.connected() != true) {
+            onResult(false, "Not connected to the server")
+            return
+        }
         val data = JSONObject()
             .put("conversationId", conversationId)
             .put("text", text)
-        socket?.emit("send_message", data)
+        currentSocket.emit(
+            "send_message",
+            data,
+            io.socket.client.Ack { args ->
+                try {
+                    val response = args.firstOrNull() as? JSONObject
+                    if (response == null) {
+                        onResult(false, "No response from server")
+                    } else {
+                        val success = response.optBoolean("success", false)
+                        onResult(
+                            success,
+                            if (success) null else response.optString("message")
+                        )
+                    }
+                } catch (error: Exception) {
+                    onResult(false, "Message acknowledgement failed")
+                }
+            }
+        )
     }
     fun startTyping(conversationId: String) {
-        val data = JSONObject()
-            .put("conversationId", conversationId)
-        socket?.emit("typing_start", data)
+        val currentSocket = socket
+        if (currentSocket?.connected() != true) {
+            android.util.Log.w("ConnectX", "Typing skipped: socket disconnected")
+            return
+        }
+        val joined = synchronized(confirmedConversations) {
+            confirmedConversations.contains(conversationId)
+        }
+        if (!joined) {
+            android.util.Log.d("ConnectX", "Waiting for conversation join before typing")
+            requestJoin(currentSocket, conversationId) {
+                currentSocket.emit(
+                    "typing_start",
+                    JSONObject().put("conversationId", conversationId)
+                )
+                android.util.Log.d("ConnectX", "Typing start sent after room join")
+            }
+            return
+        }
+        currentSocket.emit(
+            "typing_start",
+            JSONObject().put("conversationId", conversationId)
+        )
+        android.util.Log.d("ConnectX", "Typing start sent")
     }
     fun stopTyping(conversationId: String) {
-        val data = JSONObject()
-            .put("conversationId", conversationId)
-        socket?.emit("typing_stop", data)
+        val currentSocket = socket
+        if (currentSocket?.connected() != true) return
+        val joined = synchronized(confirmedConversations) {
+            confirmedConversations.contains(conversationId)
+        }
+        if (!joined) return
+        currentSocket.emit(
+            "typing_stop",
+            JSONObject().put("conversationId", conversationId)
+        )
+        android.util.Log.d("ConnectX", "Typing stop sent")
     }
     fun listenForMessages(listener: (ChatMessage) -> Unit) {
         socket?.off("new_message")
         socket?.on("new_message") { args ->
             try {
                 if (args.isNotEmpty()) {
-                    val message = gson.fromJson(
-                        args[0].toString(),
-                        ChatMessage::class.java
+                    listener(
+                        gson.fromJson(args[0].toString(), ChatMessage::class.java)
                     )
-                    listener(message)
                 }
             } catch (error: Exception) {
                 error.printStackTrace()
@@ -106,10 +211,10 @@ class SocketManager {
                     val json = JSONObject(args[0].toString())
                     listener(
                         TypingUpdate(
-                            conversationId = json.getString("conversationId"),
-                            userId = json.getString("userId"),
-                            userName = json.getString("userName"),
-                            isTyping = json.getBoolean("isTyping")
+                            json.getString("conversationId"),
+                            json.getString("userId"),
+                            json.getString("userName"),
+                            json.getBoolean("isTyping")
                         )
                     )
                 }
@@ -125,8 +230,8 @@ class SocketManager {
                 if (args.isNotEmpty()) {
                     val array = JSONArray(args[0].toString())
                     val users = mutableSetOf<String>()
-                    for (index in 0 until array.length()) {
-                        users.add(array.getString(index))
+                    for (i in 0 until array.length()) {
+                        users.add(array.getString(i))
                     }
                     listener(users)
                 }
@@ -143,13 +248,10 @@ class SocketManager {
                     val json = JSONObject(args[0].toString())
                     listener(
                         PresenceUpdate(
-                            userId = json.getString("userId"),
-                            status = json.getString("status"),
-                            lastSeen = if (json.isNull("lastSeen")) {
-                                null
-                            } else {
-                                json.optString("lastSeen")
-                            }
+                            json.getString("userId"),
+                            json.getString("status"),
+                            if (json.isNull("lastSeen")) null
+                            else json.optString("lastSeen")
                         )
                     )
                 }
@@ -158,14 +260,16 @@ class SocketManager {
             }
         }
     }
-    fun isConnected(): Boolean {
-        return socket?.connected() == true
-    }
+    fun isConnected(): Boolean = socket?.connected() == true
     @Synchronized
     fun disconnect() {
-        joinedConversations.clear()
+        synchronized(joinedConversations) {
+            joinedConversations.clear()
+        }
         socket?.disconnect()
         socket?.off()
         socket = null
     }
 }
+
+

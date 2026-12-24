@@ -1,10 +1,14 @@
 ﻿package com.vagus.connectx.ui
+
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vagus.connectx.data.local.TokenStore
 import com.vagus.connectx.data.model.ChatMessage
 import com.vagus.connectx.data.model.ChatUser
 import com.vagus.connectx.data.model.Conversation
+import com.vagus.connectx.data.model.User
 import com.vagus.connectx.data.remote.SocketManager
 import com.vagus.connectx.data.repository.ChatRepository
 import kotlinx.coroutines.Job
@@ -14,17 +18,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+
 data class ChatUiState(
     val users: List<ChatUser> = emptyList(),
     val conversations: List<Conversation> = emptyList(),
     val messages: List<ChatMessage> = emptyList(),
     val currentUserId: String? = null,
+    val currentUser: User? = null,
     val onlineUserIds: Set<String> = emptySet(),
     val lastSeenByUserId: Map<String, String> = emptyMap(),
     val typingUsers: Map<String, String> = emptyMap(),
     val isLoading: Boolean = false,
+    val isProfileUpdating: Boolean = false,
+    val isAvatarUploading: Boolean = false,
+    val profileStatusMessage: String? = null,
     val error: String? = null
 )
+
 class ChatViewModel(
     private val repository: ChatRepository,
     private val tokenStore: TokenStore,
@@ -32,15 +42,18 @@ class ChatViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
     private var socketListenerRegistered = false
     private var typingStopJob: Job? = null
     private var typingConversationId: String? = null
+
     fun loadMyProfile() {
         viewModelScope.launch {
             try {
                 val response = repository.getMyProfile()
                 _uiState.value = _uiState.value.copy(
                     currentUserId = response.user?.id,
+                    currentUser = response.user,
                     error = if (response.user == null) {
                         "Could not load your profile."
                     } else null
@@ -83,6 +96,7 @@ class ChatViewModel(
                             )
                         }
                         socketManager.listenForTyping { update ->
+                            android.util.Log.d("ConnectX", "ViewModel received typing: $update")
                             val current = _uiState.value
                             val typingUsers =
                                 current.typingUsers.toMutableMap()
@@ -106,6 +120,71 @@ class ChatViewModel(
             }
         }
     }
+
+    fun updateProfile(name: String, bio: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isProfileUpdating = true,
+                profileStatusMessage = null,
+                error = null
+            )
+            try {
+                val response = repository.updateProfile(name, bio)
+                if (response.success && response.user != null) {
+                    _uiState.value = _uiState.value.copy(
+                        currentUser = response.user,
+                        isProfileUpdating = false,
+                        profileStatusMessage = response.message ?: "Profile updated successfully!"
+                    )
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        isProfileUpdating = false,
+                        error = response.message ?: "Could not update profile"
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isProfileUpdating = false,
+                    error = e.message ?: "Could not update profile"
+                )
+            }
+        }
+    }
+
+    fun uploadAvatar(context: Context, imageUri: Uri) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isAvatarUploading = true,
+                profileStatusMessage = null,
+                error = null
+            )
+            try {
+                val response = repository.uploadAvatar(context, imageUri)
+                if (response.success && response.user != null) {
+                    _uiState.value = _uiState.value.copy(
+                        currentUser = response.user,
+                        isAvatarUploading = false,
+                        profileStatusMessage = "Profile picture updated successfully!"
+                    )
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        isAvatarUploading = false,
+                        error = response.message ?: "Could not upload profile picture"
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isAvatarUploading = false,
+                    error = e.message ?: "Could not upload profile picture"
+                )
+            }
+        }
+    }
+
+    fun clearProfileStatusMessage() {
+        _uiState.value = _uiState.value.copy(profileStatusMessage = null)
+    }
+
     fun searchUsers(query: String) {
         if (query.trim().length < 2) {
             _uiState.value = _uiState.value.copy(
@@ -127,6 +206,7 @@ class ChatViewModel(
             }
         }
     }
+
     fun loadConversations() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
@@ -147,6 +227,7 @@ class ChatViewModel(
             }
         }
     }
+
     fun openConversation(
         userId: String,
         onOpened: (String) -> Unit
@@ -169,6 +250,7 @@ class ChatViewModel(
             }
         }
     }
+
     fun loadMessages(conversationId: String) {
         stopTyping(typingConversationId ?: "")
         viewModelScope.launch {
@@ -191,6 +273,7 @@ class ChatViewModel(
             }
         }
     }
+
     fun onTyping(conversationId: String, text: String) {
         if (text.isBlank()) {
             stopTyping(conversationId)
@@ -201,14 +284,15 @@ class ChatViewModel(
                 stopTyping(it)
             }
             typingConversationId = conversationId
-            socketManager.startTyping(conversationId)
         }
+        socketManager.startTyping(conversationId)
         typingStopJob?.cancel()
         typingStopJob = viewModelScope.launch {
             delay(1500)
             stopTyping(conversationId)
         }
     }
+
     fun stopTyping(conversationId: String) {
         if (conversationId.isBlank()) return
         if (typingConversationId == conversationId) {
@@ -218,6 +302,7 @@ class ChatViewModel(
             typingConversationId = null
         }
     }
+
     fun sendMessage(conversationId: String, text: String) {
         if (text.isBlank()) return
         stopTyping(conversationId)
@@ -227,7 +312,15 @@ class ChatViewModel(
                     socketManager.sendMessage(
                         conversationId,
                         text.trim()
-                    )
+                    ) { success, message ->
+                        if (!success) {
+                            _uiState.value = _uiState.value.copy(
+                                error = message ?: "Message could not be sent"
+                            )
+                        } else {
+                            _uiState.value = _uiState.value.copy(error = null)
+                        }
+                    }
                 } else {
                     val response = repository.sendMessage(
                         conversationId,
@@ -237,8 +330,7 @@ class ChatViewModel(
                         loadMessages(conversationId)
                     } else {
                         _uiState.value = _uiState.value.copy(
-                            error = response.message
-                                ?: "Message could not be sent"
+                            error = response.message ?: "Message could not be sent"
                         )
                     }
                 }
@@ -255,3 +347,6 @@ class ChatViewModel(
         super.onCleared()
     }
 }
+
+
+

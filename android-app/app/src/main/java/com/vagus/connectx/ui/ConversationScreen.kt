@@ -1,4 +1,5 @@
-﻿package com.vagus.connectx.ui
+package com.vagus.connectx.ui
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -116,6 +117,7 @@ fun ConversationScreen(
                 }
             }
         }
+        val typingName = state.typingUsers[conversationId]
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -222,18 +224,60 @@ fun ConversationScreen(
                                 }
                             }
                         }
+                        if (!typingName.isNullOrBlank()) {
+                            item(key = "typing_indicator") {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Start
+                                ) {
+                                    Surface(
+                                        color = MessageIncoming,
+                                        shape = RoundedCornerShape(
+                                            topStart = 17.dp,
+                                            topEnd = 17.dp,
+                                            bottomStart = 5.dp,
+                                            bottomEnd = 17.dp
+                                        )
+                                    ) {
+                                        TypingIndicatorBubble(
+                                            modifier = Modifier.padding(
+                                                horizontal = 16.dp,
+                                                vertical = 12.dp
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }
-        val typingName = state.typingUsers[conversationId]
-        if (!typingName.isNullOrBlank()) {
-            Text(
-                "$typingName is typing...",
-                modifier = Modifier.padding(start = 19.dp, bottom = 7.dp),
-                color = MessageBlue,
-                fontSize = 12.sp
-            )
+            if (!typingName.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 18.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(
+                            topStart = 5.dp,
+                            topEnd = 17.dp,
+                            bottomEnd = 17.dp,
+                            bottomStart = 17.dp
+                        ),
+                        shadowElevation = 2.dp
+                    ) {
+                        TypingIndicatorBubble(
+                            modifier = Modifier.padding(
+                                horizontal = 16.dp,
+                                vertical = 13.dp
+                            )
+                        )
+                    }
+                }
+            }
         }
         Surface(
             color = Color.White,
@@ -315,4 +359,38 @@ fun ConversationScreen(
             }
         }
     }
+}@Composable
+private fun TypingIndicatorBubble(
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition()
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(3) { index ->
+            val alpha by transition.animateFloat(
+                initialValue = 0.3f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(
+                        durationMillis = 500,
+                        delayMillis = index * 150
+                    ),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "typing-dot-$index"
+            )
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(MessageBlue.copy(alpha = alpha))
+            )
+        }
+    }
 }
+
+
+
